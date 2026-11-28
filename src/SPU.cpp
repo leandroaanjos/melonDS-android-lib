@@ -8823,8 +8823,13 @@ void SPU::SetOutputLatencyFrames(u32 frames, bool lowLatency)
     const u32 tempoBatchFrames = OutputTempoRequested.load(std::memory_order_acquire)
         ? static_cast<u32>(std::ceil(OutputSampleRate * (OutputTempoState::SequenceMs
             - OutputTempoState::OverlapMs) / 1000.0)) : 0;
+    // SoundTouch produces audio in batches of (SequenceMs - OverlapMs).
+    // Keep one complete batch available even in Low latency mode; otherwise
+    // the control queue can empty between two producer batches and briefly
+    // feed silence to the audio device.
     const u64 minimumControlTarget = lowLatency
-        ? (static_cast<u64>(frames) + tempoBatchFrames + 2) / 3
+        ? std::max<u64>(tempoBatchFrames,
+            (static_cast<u64>(frames) + tempoBatchFrames + 2) / 3)
         : std::max(frames, tempoBatchFrames);
     u32 controlTarget = 8;
     while (controlTarget < minimumControlTarget && controlTarget < (1u << 28))
